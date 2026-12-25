@@ -856,16 +856,7 @@ html[data-theme="cream"] .theme-toggle-thumb {
 }
 
 .timeline-card-placeholder {
-  background: var(--surface-dashed);
-  border-style: dashed;
-  border-color: var(--border-dashed);
   cursor: pointer;
-}
-
-.timeline-card-placeholder:hover {
-  border-style: solid;
-  border-color: var(--border-strong);
-  transform: translateY(-4px);
 }
 
 .timeline-card-head {

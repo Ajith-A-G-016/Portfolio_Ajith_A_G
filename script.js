@@ -393,7 +393,7 @@ function setupThemeToggle() {
   if (!toggle) return;
 
   try {
-    const saved = localStorage.getItem("ajith-portfolio-theme-v2");
+    const saved = localStorage.getItem("ajith-portfolio-theme-v3");
     if (saved === "cream" || saved === "dark") {
       root.setAttribute("data-theme", saved);
     }
@@ -405,7 +405,7 @@ function setupThemeToggle() {
     const next = root.getAttribute("data-theme") === "cream" ? "dark" : "cream";
     root.setAttribute("data-theme", next);
     try {
-      localStorage.setItem("ajith-portfolio-theme-v2", next);
+      localStorage.setItem("ajith-portfolio-theme-v3", next);
     } catch {
       // ignore storage restrictions
     }
