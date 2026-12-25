@@ -42,27 +42,27 @@ const PORTFOLIO_DATA = {
     },
   ],
 
-  /* Replace placeholder entries with real internships / roles later */
+  /* Replace placeholder entries with real internships / roles later (top = older, bottom = current/next) */
   experience: [
     {
       index: "01",
-      status: "Upcoming Slot",
-      title: "Upcoming Role",
+      status: "Earlier Slot",
+      title: "Previous Experience",
       organization: "Organization / Team Name",
-      date: "TBD",
+      date: "Earlier",
       description:
-        "This alternating timeline slot is ready for your first internship, research role, or engineering experience — including highlights, impact metrics, and technologies used.",
+        "This alternating timeline slot is ready for your earlier internship, research role, or engineering experience — including highlights, impact metrics, and technologies used.",
       tags: ["Placeholder", "Timeline Ready"],
       placeholder: true,
     },
     {
       index: "02",
-      status: "Coming Soon",
-      title: "Future Experience",
+      status: "Current / Next",
+      title: "Current / Next Role",
       organization: "Organization / Team Name",
-      date: "TBD",
+      date: "Present / Next",
       description:
-        "Add your next experience entry here by setting placeholder: false and supplying your role title, organization, date range, and bullet summary in script.js.",
+        "Add your current or upcoming experience entry here by setting placeholder: false and supplying your role title, organization, date range, and bullet summary in script.js.",
       tags: ["Placeholder", "Easy to Update"],
       placeholder: true,
     },
@@ -253,12 +253,18 @@ function setupScrollEffects() {
       fill.style.setProperty("--progress", progress.toFixed(4));
     });
 
-    // Highlight active nav link
+    // Highlight active nav link (always lands on Contact at bottom of page)
     let activeId = "";
-    sections.forEach((sec) => {
-      const top = sec.offsetTop - 160;
-      if (scrollY >= top) activeId = sec.id;
-    });
+    const nearBottom =
+      scrollY + window.innerHeight >= document.documentElement.scrollHeight - 40;
+    if (nearBottom) {
+      activeId = "contact";
+    } else {
+      const probe = scrollY + window.innerHeight * 0.34;
+      sections.forEach((sec) => {
+        if (probe >= sec.offsetTop) activeId = sec.id;
+      });
+    }
     navLinks.forEach((link) => {
       const href = link.getAttribute("href");
       link.classList.toggle("is-active", href === `#${activeId}`);
@@ -343,22 +349,6 @@ function setupPointerInteractions() {
     });
   });
 
-  // Subtle parallax on 3D hero ring sculpture
-  const sculpture = document.querySelector(".sculpture-core");
-  const hero = document.querySelector(".hero");
-  if (sculpture && hero) {
-    hero.addEventListener("pointermove", (e) => {
-      const x = e.clientX / window.innerWidth - 0.5;
-      const y = e.clientY / window.innerHeight - 0.5;
-      sculpture.style.setProperty("--rx", `${(18 - y * 14).toFixed(2)}deg`);
-      sculpture.style.setProperty("--ry", `${(-22 + x * 18).toFixed(2)}deg`);
-    });
-    hero.addEventListener("pointerleave", () => {
-      sculpture.style.setProperty("--rx", "18deg");
-      sculpture.style.setProperty("--ry", "-22deg");
-    });
-  }
-
   // Subtle custom cursor ring
   const cursor = document.getElementById("cursorRing");
   if (cursor) {
@@ -403,7 +393,7 @@ function setupThemeToggle() {
   if (!toggle) return;
 
   try {
-    const saved = localStorage.getItem("ajith-portfolio-theme");
+    const saved = localStorage.getItem("ajith-portfolio-theme-v2");
     if (saved === "cream" || saved === "dark") {
       root.setAttribute("data-theme", saved);
     }
@@ -415,7 +405,7 @@ function setupThemeToggle() {
     const next = root.getAttribute("data-theme") === "cream" ? "dark" : "cream";
     root.setAttribute("data-theme", next);
     try {
-      localStorage.setItem("ajith-portfolio-theme", next);
+      localStorage.setItem("ajith-portfolio-theme-v2", next);
     } catch {
       // ignore storage restrictions
     }
@@ -545,17 +535,360 @@ function setupCopyEmail() {
   });
 }
 
+/* ---------- Photorealistic 3D Satin-Black Interlocking Torus Sculpture (WebGL SDF) ---------- */
+function initObsidianRings3D() {
+  const canvas = document.getElementById("ringsCanvas");
+  if (!canvas) return;
+
+  const gl = canvas.getContext("webgl", {
+    alpha: true,
+    antialias: true,
+    premultipliedAlpha: true,
+    powerPreference: "high-performance",
+  });
+  if (!gl) return;
+
+  const vertSrc = `
+    attribute vec2 aPos;
+    varying vec2 vUv;
+    void main() {
+      vUv = aPos * 0.5 + 0.5;
+      gl_Position = vec4(aPos, 0.0, 1.0);
+    }
+  `;
+
+  const fragSrc = `
+    precision highp float;
+
+    varying vec2 vUv;
+    uniform vec2 uRes;
+    uniform float uTime;
+    uniform vec2 uPointer;
+    uniform float uTheme; // 0.0 = dark, 1.0 = cream
+
+    mat2 rot(float a) {
+      float s = sin(a), c = cos(a);
+      return mat2(c, -s, s, c);
+    }
+
+    // Smooth plump torus (for center & floating satellite rings)
+    float sdTorus(vec3 p, vec2 t) {
+      vec2 q = vec2(length(p.xz) - t.x, p.y);
+      return length(q) - t.y;
+    }
+
+    // Chamfered / beveled band ring (for the two large nested thick rings)
+    float sdFlatRing(vec3 p, float R, float halfW, float halfH, float bevel) {
+      vec2 q = vec2(length(p.xz) - R, p.y);
+      vec2 d = abs(q) - vec2(halfW - bevel, halfH - bevel);
+      return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - bevel;
+    }
+
+    float mapScene(vec3 p) {
+      float t = uTime;
+
+      // Global gentle breathing sway + pointer-driven tilt (only active on hover over model)
+      p.yz *= rot(uPointer.y * 0.42 + sin(t * 0.34) * 0.10);
+      p.xz *= rot(uPointer.x * 0.56 + t * 0.22);
+
+      // True nested gyroscope radii so NO rings ever intersect or slice each other:
+      // Outer ring inner edge:  0.94 - 0.088 = 0.852
+      // Inner ring outer edge:  0.71 + 0.080 = 0.790  (clearance = 0.062 everywhere!)
+      // Center ring outer edge: 0.36 + 0.108 = 0.468  (clearance = 0.162 everywhere!)
+
+      // 1. Outer large thick chamfered band
+      vec3 pA = p;
+      pA.xy *= rot(-0.68 + sin(t * 0.26) * 0.12);
+      pA.yz *= rot(0.46 + cos(t * 0.22) * 0.10);
+      pA.xz *= rot(t * 0.14);
+      float ringA = sdFlatRing(pA, 0.94, 0.088, 0.098, 0.028);
+
+      // 2. Inner large thick chamfered band (nested cleanly inside A)
+      vec3 pB = p;
+      pB.xy *= rot(0.76 + cos(t * 0.24) * 0.12);
+      pB.yz *= rot(-0.62 + sin(t * 0.29) * 0.12);
+      pB.xz *= rot(-t * 0.18);
+      float ringB = sdFlatRing(pB, 0.71, 0.080, 0.092, 0.026);
+
+      // 3. Central plump smooth torus (nested cleanly inside B)
+      vec3 pC = p;
+      pC.xy *= rot(0.54 - t * 0.26);
+      pC.yz *= rot(1.06 + sin(t * 0.40) * 0.20);
+      float ringC = sdTorus(pC, vec2(0.36, 0.108));
+
+      // 4. Top-left small floating plump torus (clear outside ringA)
+      vec3 pTL = p - vec3(-1.12, 0.86 + sin(t * 0.88) * 0.055, -0.04);
+      pTL.xy *= rot(0.66 + t * 0.30);
+      pTL.yz *= rot(0.96 + sin(t * 0.48) * 0.18);
+      float ringTL = sdTorus(pTL, vec2(0.23, 0.072));
+
+      // 5. Bottom-right small floating plump torus (clear outside ringA)
+      vec3 pBR = p - vec3(1.08, -0.90 + cos(t * 0.82) * 0.055, 0.06);
+      pBR.xy *= rot(-0.56 - t * 0.28);
+      pBR.yz *= rot(1.16 + cos(t * 0.46) * 0.18);
+      float ringBR = sdTorus(pBR, vec2(0.22, 0.070));
+
+      float d = min(ringA, ringB);
+      d = min(d, ringC);
+      d = min(d, ringTL);
+      d = min(d, ringBR);
+      return d;
+    }
+
+    vec3 calcNormal(vec3 p) {
+      const float e = 0.0010;
+      return normalize(vec3(
+        mapScene(p + vec3(e, 0.0, 0.0)) - mapScene(p - vec3(e, 0.0, 0.0)),
+        mapScene(p + vec3(0.0, e, 0.0)) - mapScene(p - vec3(0.0, e, 0.0)),
+        mapScene(p + vec3(0.0, 0.0, e)) - mapScene(p - vec3(0.0, 0.0, e))
+      ));
+    }
+
+    float calcAO(vec3 p, vec3 n) {
+      float occ = 0.0;
+      float sca = 1.0;
+      for (int i = 0; i < 6; i++) {
+        float h = 0.025 + 0.085 * float(i);
+        float d = mapScene(p + h * n);
+        occ += (h - d) * sca;
+        sca *= 0.70;
+      }
+      return clamp(1.0 - 1.85 * occ, 0.08, 1.0);
+    }
+
+    // Soft studio cast shadow for natural interlocking depth
+    float calcSoftShadow(vec3 ro, vec3 rd) {
+      float res = 1.0;
+      float t = 0.04;
+      for (int i = 0; i < 20; i++) {
+        float h = mapScene(ro + rd * t);
+        if (h < 0.001) return 0.18;
+        res = min(res, 7.5 * h / t);
+        t += clamp(h, 0.03, 0.22);
+        if (t > 2.8) break;
+      }
+      return clamp(res, 0.18, 1.0);
+    }
+
+    // Smooth virtual studio softbox environment reflection (silky anodized obsidian)
+    vec3 studioEnv(vec3 r) {
+      float boxTop = smoothstep(0.18, 0.88, dot(r, normalize(vec3(0.45, 0.82, 0.35))));
+      float boxLeft = smoothstep(0.32, 0.94, dot(r, normalize(vec3(-0.78, 0.42, 0.46))));
+      float boxRight = smoothstep(0.38, 0.95, dot(r, normalize(vec3(0.84, 0.14, 0.52))));
+      float boxRim = smoothstep(0.28, 0.92, dot(r, normalize(vec3(-0.20, -0.78, -0.58))));
+      float horizon = smoothstep(-0.25, 0.55, r.y) * 0.08;
+      float intensity = boxTop * 0.62 + boxLeft * 0.38 + boxRight * 0.34 + boxRim * 0.26 + horizon;
+      return vec3(0.97, 0.955, 0.935) * intensity;
+    }
+
+    vec3 shadeStudio(vec3 p, vec3 n, vec3 v) {
+      float ao = calcAO(p, n);
+      vec3 r = reflect(-v, n);
+      float ndotv = clamp(dot(n, v), 0.0, 1.0);
+      float fresnel = pow(1.0 - ndotv, 4.2);
+
+      vec3 lKey = normalize(vec3(0.54, 0.80, 0.52));
+      vec3 lFill = normalize(vec3(-0.72, 0.32, 0.54));
+      float sh = calcSoftShadow(p + n * 0.012, lKey);
+
+      float diffKey = max(dot(n, lKey), 0.0) * sh;
+      float diffFill = max(dot(n, lFill), 0.0);
+
+      // Broad satin specular + subtle silky edge sheen
+      float specBroad = pow(max(dot(n, normalize(lKey + v)), 0.0), 18.0) * sh;
+      float specCrisp = pow(max(dot(n, normalize(lKey + v)), 0.0), 76.0) * sh;
+      float specFill = pow(max(dot(n, normalize(lFill + v)), 0.0), 22.0);
+
+      vec3 env = studioEnv(r);
+
+      // uTheme = 1.0 (Light/Cream mode): velvety satin-black obsidian rings
+      vec3 darkAlbedo = vec3(0.024, 0.023, 0.022);
+      vec3 blackCol = darkAlbedo * (0.28 + 1.05 * diffKey + 0.42 * diffFill) * ao;
+      blackCol += env * mix(0.14, 0.88, fresnel) * (0.48 + 0.52 * ao);
+      blackCol += vec3(0.96, 0.95, 0.93) * (specBroad * 0.14 + specCrisp * 0.32 + specFill * 0.09) * ao;
+      blackCol += vec3(0.95, 0.94, 0.92) * fresnel * 0.10 * (0.35 + 0.65 * ao);
+
+      // uTheme = 0.0 (Dark mode): silky satin porcelain-white / warm ivory rings
+      vec3 lightAlbedo = vec3(0.76, 0.74, 0.71);
+      vec3 whiteCol = lightAlbedo * (0.24 + 0.82 * diffKey + 0.28 * diffFill) * mix(0.28, 1.0, ao);
+      whiteCol += env * mix(0.08, 0.34, fresnel) * (0.45 + 0.55 * ao);
+      whiteCol += vec3(1.0, 0.99, 0.97) * (specBroad * 0.12 + specCrisp * 0.28 + specFill * 0.06) * ao;
+      whiteCol += vec3(1.0, 0.99, 0.97) * fresnel * 0.20 * (0.45 + 0.55 * ao);
+
+      vec3 col = mix(whiteCol, blackCol, uTheme);
+
+      // Soft photographic ACES-like tone curve
+      col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
+      col = pow(clamp(col, 0.0, 1.0), vec3(0.92));
+      return col;
+    }
+
+    void main() {
+      vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / min(uRes.x, uRes.y);
+      // Larger presence while keeping ALL 5 rings 100% unclipped at every rotation angle
+      vec3 ro = vec3(0.0, 0.0, 5.40);
+      vec3 rd = normalize(vec3(uv * 1.18, -1.55));
+
+      float t = 0.0;
+      float hit = 0.0;
+      float minDist = 1e5;
+      float bestT = 0.0;
+
+      for (int i = 0; i < 112; i++) {
+        vec3 p = ro + rd * t;
+        float d = mapScene(p);
+        if (d < minDist) {
+          minDist = d;
+          bestT = t;
+        }
+        if (d < 0.0010) {
+          hit = 1.0;
+          break;
+        }
+        t += d * 0.85;
+        if (t > 12.0) break;
+      }
+
+      if (hit > 0.5) {
+        vec3 p = ro + rd * t;
+        vec3 n = calcNormal(p);
+        vec3 col = shadeStudio(p, n, -rd);
+        gl_FragColor = vec4(col, 1.0);
+      } else {
+        // Razor-crisp narrow anti-aliased edge (no blurry halo)
+        float edge = 1.0 - smoothstep(0.0, 0.0042, minDist);
+        if (edge > 0.01) {
+          vec3 p = ro + rd * bestT;
+          vec3 n = calcNormal(p);
+          vec3 col = shadeStudio(p, n, -rd);
+          gl_FragColor = vec4(col * edge, edge);
+        } else {
+          gl_FragColor = vec4(0.0);
+        }
+      }
+    }
+  `;
+
+  const compile = (type, src) => {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      console.error("WebGL shader error:", gl.getShaderInfoLog(sh));
+      gl.deleteShader(sh);
+      return null;
+    }
+    return sh;
+  };
+
+  const vs = compile(gl.VERTEX_SHADER, vertSrc);
+  const fs = compile(gl.FRAGMENT_SHADER, fragSrc);
+  if (!vs || !fs) return;
+
+  const prog = gl.createProgram();
+  gl.attachShader(prog, vs);
+  gl.attachShader(prog, fs);
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return;
+  gl.useProgram(prog);
+
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(
+    gl.ARRAY_BUFFER,
+    new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]),
+    gl.STATIC_DRAW
+  );
+
+  const aPos = gl.getAttribLocation(prog, "aPos");
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+  const uRes = gl.getUniformLocation(prog, "uRes");
+  const uTime = gl.getUniformLocation(prog, "uTime");
+  const uPointer = gl.getUniformLocation(prog, "uPointer");
+  const uTheme = gl.getUniformLocation(prog, "uTheme");
+
+  let targetX = 0;
+  let targetY = 0;
+  let ptrX = 0;
+  let ptrY = 0;
+
+  const resize = () => {
+    const rect = canvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.round(rect.width * dpr));
+    const h = Math.max(1, Math.round(rect.height * dpr));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+      gl.viewport(0, 0, w, h);
+    }
+  };
+
+  resize();
+  window.addEventListener("resize", resize);
+
+  const stage = document.getElementById("sculptureStage") || canvas;
+
+  stage.addEventListener(
+    "pointermove",
+    (e) => {
+      const rect = stage.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2.0;
+      const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2.0;
+      targetX = Math.max(-1, Math.min(1, nx));
+      targetY = Math.max(-1, Math.min(1, ny));
+    },
+    { passive: true }
+  );
+
+  stage.addEventListener(
+    "pointerleave",
+    () => {
+      targetX = 0;
+      targetY = 0;
+    },
+    { passive: true }
+  );
+
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const start = performance.now();
+
+  const render = (now) => {
+    resize();
+    ptrX += (targetX - ptrX) * 0.06;
+    ptrY += (targetY - ptrY) * 0.06;
+
+    const elapsed = reducedMotion ? 0.6 : (now - start) * 0.001 + 0.6;
+    const isCream = document.documentElement.getAttribute("data-theme") === "cream" ? 1.0 : 0.0;
+
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform2f(uRes, canvas.width, canvas.height);
+    gl.uniform1f(uTime, elapsed);
+    gl.uniform2f(uPointer, ptrX, ptrY);
+    gl.uniform1f(uTheme, isCream);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+    if (!reducedMotion) {
+      requestAnimationFrame(render);
+    }
+  };
+
+  requestAnimationFrame(render);
+}
+
 /* ---------- Initialize ---------- */
 document.addEventListener("DOMContentLoaded", () => {
-  const yearEl = document.getElementById("currentYear");
-  if (yearEl) yearEl.textContent = String(new Date().getFullYear());
-
   renderSkills();
   renderExperience();
   renderProjects();
   setupScrollEffects();
   setupRevealObserver();
   setupPointerInteractions();
+  initObsidianRings3D();
   setupThemeToggle();
   setupMobileMenu();
   setupModal();
